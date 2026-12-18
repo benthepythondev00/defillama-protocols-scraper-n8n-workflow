@@ -1,0 +1,78 @@
+name: DefiLlama Protocol TVL Watch
+description: Run the DefiLlama Protocols Scraper Apify Actor and save protocol TVL movers plus a plain-text digest.
+author: benthepythondev
+branding:
+  icon: trending-up
+  color: green
+inputs:
+  apify_token:
+    description: Apify API token with permission to run Actors.
+    required: true
+  query:
+    description: Protocol, symbol, chain or category substring, for example aave, lending, ethereum or arbitrum. Leave empty to scan all protocols up to max_results.
+    required: false
+    default: aave
+  max_results:
+    description: Maximum DefiLlama protocol rows the Actor saves per run (1 to 1000).
+    required: false
+    default: '25'
+  min_tvl:
+    description: Drop protocols whose TVL in USD is below this floor.
+    required: false
+    default: '1000000'
+  change_threshold:
+    description: Alert when the 1-day or 7-day TVL change is at least this percent in either direction. Set 0 to keep every protocol above min_tvl.
+    required: false
+    default: '5'
+  dedupe_days:
+    description: Days a protocol and direction pair stays suppressed in the state file when only_new is true.
+    required: false
+    default: '30'
+  only_new:
+    description: Set true to drop protocol alerts already recorded in state_path within dedupe_days.
+    required: false
+    default: 'true'
+  state_path:
+    description: File path for the seen protocol state used by only_new.
+    required: false
+    default: defillama-tvl-seen.json
+  output_path:
+    description: File path for the JSON array of protocol mover rows.
+    required: false
+    default: defillama-tvl-movers.json
+  csv_path:
+    description: File path for the flat CSV of protocol mover rows.
+    required: false
+    default: defillama-tvl-movers.csv
+outputs:
+  count:
+    description: Number of protocol mover rows written.
+    value: ${{ steps.run.outputs.count }}
+  digest:
+    description: Plain-text digest of the returned protocol movers, ready for Slack or email.
+    value: ${{ steps.run.outputs.digest }}
+  output_path:
+    description: Path of the written JSON file.
+    value: ${{ steps.run.outputs.output_path }}
+  csv_path:
+    description: Path of the written CSV file.
+    value: ${{ steps.run.outputs.csv_path }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        APIFY_TOKEN: ${{ inputs.apify_token }}
+        DEFILLAMA_QUERY: ${{ inputs.query }}
+        DEFILLAMA_MAX_RESULTS: ${{ inputs.max_results }}
+        DEFILLAMA_MIN_TVL: ${{ inputs.min_tvl }}
+        DEFILLAMA_CHANGE_THRESHOLD: ${{ inputs.change_threshold }}
+        DEFILLAMA_DEDUPE_DAYS: ${{ inputs.dedupe_days }}
+        DEFILLAMA_ONLY_NEW: ${{ inputs.only_new }}
+        DEFILLAMA_STATE_PATH: ${{ inputs.state_path }}
+      run: |
+        python3 "${{ github.action_path }}/scripts/run_defillama_protocols.py" \
+          --output "${{ inputs.output_path }}" \
+          --csv-output "${{ inputs.csv_path }}" \
+          --github-output "$GITHUB_OUTPUT"

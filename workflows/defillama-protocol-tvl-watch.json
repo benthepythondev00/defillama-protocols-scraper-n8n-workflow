@@ -1,0 +1,312 @@
+{
+  "name": "Send daily DefiLlama protocol TVL mover alerts to Slack and Sheets",
+  "nodes": [
+    {
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -340
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 340,
+        "content": "## Daily DefiLlama protocol TVL movers\n\nRuns the [DefiLlama Protocols Scraper](https://apify.com/benthepythondev/defillama-protocols-scraper) Actor on a schedule, keeps protocols whose 1-day or 7-day TVL change crosses your threshold, deduplicates each protocol and direction for 30 days, and sends a ranked digest to Slack plus Google Sheets rows.\n\n**Who it is for:** DeFi analysts, treasury and risk teams, market-data engineers and crypto researchers who track protocol TVL changes.\n\n**How it works:** set the protocol filter, TVL floor and change threshold below, attach an Apify token, run once, then activate the schedule. Seen protocol and direction keys live in n8n workflow static data, so no database or Airtable base is needed.\n\n**Requirements:** an Apify API token and the Header Auth credential named `Authorization: Bearer YOUR_APIFY_TOKEN`. Replace the Slack webhook and Google Sheet placeholders before activating.\n\nCosts come from Apify pay-per-event pricing on the Actor page. Keep `query` and `maxResults` narrow."
+      }
+    },
+    {
+      "name": "Configure your watch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -120,
+        -300
+      ],
+      "parameters": {
+        "width": 380,
+        "height": 220,
+        "content": "### 1. Configure your watch\nEdit **Set watch settings**. `query` is an optional protocol, symbol, chain or category substring such as `aave`, `lending` or `ethereum`; leave it empty to scan all protocols up to `maxResults`. `minTvl` drops dust protocols. `changeThreshold` is the percent move in either direction on 1d or 7d TVL change; set 0 to keep every protocol above `minTvl`."
+      }
+    },
+    {
+      "name": "Daily schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -460,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Set watch settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1a2b3c4e5f1",
+              "name": "query",
+              "value": "aave",
+              "type": "string"
+            },
+            {
+              "id": "d1a2b3c4e5f2",
+              "name": "maxResults",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "d1a2b3c4e5f3",
+              "name": "minTvl",
+              "value": 1000000,
+              "type": "number"
+            },
+            {
+              "id": "d1a2b3c4e5f4",
+              "name": "changeThreshold",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "d1a2b3c4e5f5",
+              "name": "dedupeDays",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "d1a2b3c4e5f6",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/WITH/YOUR/WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Authorize Apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        120,
+        -300
+      ],
+      "parameters": {
+        "width": 340,
+        "height": 180,
+        "content": "### 2. Authorize Apify\nCreate an **HTTP Request** credential of type **Header Auth** with header name `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it on **Run DefiLlama Protocols Scraper**. Never paste a token into the JSON export."
+      }
+    },
+    {
+      "name": "Run DefiLlama Protocols Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        60,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~defillama-protocols-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ query: $json.query, maxResults: $json.maxResults }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "name": "How dedupe works",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        330,
+        -300
+      ],
+      "parameters": {
+        "width": 380,
+        "height": 200,
+        "content": "### 3. Filter movers and dedupe\nThe Code node removes the Actor `no_results` marker, drops protocols below `minTvl`, keeps protocols whose 1d or 7d TVL change crosses `changeThreshold`, suppresses a repeated protocol and direction for `dedupeDays`, sorts by largest move, and builds the digest. If nothing is new it returns no items, so Slack and Sheets are skipped. Set `changeThreshold` to 0 to alert on every matching protocol."
+      }
+    },
+    {
+      "name": "Keep movers and build digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const settings = $('Set watch settings').first().json;\nconst input = $input.all().map((item) => item.json);\nconst rows = input.length === 1 && Array.isArray(input[0]) ? input[0] : input;\nconst clean = (value) => value === null || value === undefined ? '' : String(value).replace(/\\s+/g, ' ').trim();\nconst numberOrNull = (value) => {\n  if (value === null || value === undefined || value === '') return null;\n  const number = Number(value);\n  return Number.isFinite(number) ? number : null;\n};\nconst minTvl = Math.max(0, Number(settings.minTvl) || 0);\nconst threshold = Math.max(0, Number(settings.changeThreshold) || 0);\nconst dedupeDays = Math.max(1, Math.round(Number(settings.dedupeDays) || 30));\nconst unique = [];\nconst ids = new Set();\nfor (const row of rows) {\n  if (!row || row.status === 'no_results') continue;\n  const protocolId = clean(row.protocol_id) || clean(row.name).toLowerCase().replace(/\\s+/g, '-');\n  if (!protocolId || ids.has(protocolId)) continue;\n  ids.add(protocolId);\n  const tvl = numberOrNull(row.tvl);\n  if (tvl === null || tvl < minTvl) continue;\n  const c1 = numberOrNull(row.change_1d);\n  const c7 = numberOrNull(row.change_7d);\n  const moves = [c1, c7].filter((value) => value !== null && Math.abs(value) >= threshold);\n  let direction;\n  let maxMove;\n  if (!moves.length) {\n    if (threshold > 0) continue;\n    const lead = c1 !== null ? c1 : c7;\n    if (lead === null) { direction = 'flat'; maxMove = 0; }\n    else { direction = lead >= 0 ? 'up' : 'down'; maxMove = Math.abs(lead); }\n  } else {\n    maxMove = moves.reduce((best, value) => Math.abs(value) > Math.abs(best) ? value : best, moves[0]);\n    direction = maxMove >= 0 ? 'up' : 'down';\n    maxMove = Math.abs(maxMove);\n  }\n  const chains = Array.isArray(row.chains) ? row.chains.filter(Boolean) : (clean(row.chains) ? [clean(row.chains)] : []);\n  unique.push({\n    alert_key: `${protocolId}:${direction}`,\n    protocol_id: protocolId,\n    name: clean(row.name) || protocolId,\n    symbol: clean(row.symbol),\n    url: clean(row.url),\n    category: clean(row.category),\n    primary_chain: clean(row.primary_chain),\n    chains,\n    tvl,\n    change_1d: c1,\n    change_7d: c7,\n    max_move_pct: Math.round(maxMove * 10000) / 10000,\n    direction,\n    market_cap: numberOrNull(row.market_cap),\n    description: clean(row.description),\n    source: clean(row.source) || 'DefiLlama',\n    scraped_at: clean(row.scraped_at),\n  });\n}\nconst staticData = $getWorkflowStaticData('global');\nconst seen = staticData.defiLlamaMoversSeen && typeof staticData.defiLlamaMoversSeen === 'object' ? staticData.defiLlamaMoversSeen : {};\nconst cutoff = Date.now() - dedupeDays * 24 * 60 * 60 * 1000;\nfor (const [key, ts] of Object.entries(seen)) {\n  if (!ts || ts < cutoff) delete seen[key];\n}\nconst fresh = [];\nfor (const row of unique) {\n  if (seen[row.alert_key]) continue;\n  seen[row.alert_key] = Date.now();\n  fresh.push(row);\n}\nstaticData.defiLlamaMoversSeen = seen;\nif (!fresh.length) return [];\nfresh.sort((a, b) => b.max_move_pct - a.max_move_pct || b.tvl - a.tvl || a.name.localeCompare(b.name));\nconst fmtTvl = (value) => {\n  if (value === null) return 'n/a';\n  if (Math.abs(value) >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;\n  if (Math.abs(value) >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;\n  if (Math.abs(value) >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;\n  return `$${Math.round(value).toLocaleString('en-US')}`;\n};\nconst fmtChange = (value) => value === null ? 'n/a' : `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;\nconst blocks = fresh.map((row, index) => {\n  const meta = [row.category, `TVL ${fmtTvl(row.tvl)}`, `1d ${fmtChange(row.change_1d)}`, `7d ${fmtChange(row.change_7d)}`].filter(Boolean).join(' | ');\n  const chains = row.chains.length ? row.chains.slice(0, 3).join(', ') + (row.chains.length > 3 ? ` +${row.chains.length - 3} more` : '') : '';\n  return [`${index + 1}. ${row.name}${row.symbol ? ` (${row.symbol})` : ''}`, meta, chains, row.url].filter(Boolean).join('\\n');\n});\nconst word = fresh.length === 1 ? 'move' : 'moves';\nconst digest = `DefiLlama protocol TVL movers: ${fresh.length} new ${word}\\n\\n${blocks.join('\\n\\n')}\\n\\nPowered by https://apify.com/benthepythondev/defillama-protocols-scraper`;\nreturn [{ json: { count: fresh.length, subject: `DefiLlama TVL movers: ${fresh.length} new protocol ${word}`, digest, slackWebhookUrl: settings.slackWebhookUrl, movers: fresh } }];"
+      }
+    },
+    {
+      "name": "Send Slack digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($json.subject + '\\n\\n' + $json.digest) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Split protocol rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "fieldToSplitOut": "movers",
+        "options": {}
+      }
+    },
+    {
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        940,
+        120
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "DefiLlama TVL Movers"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Deliver the digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        260
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 140,
+        "content": "### 4. Deliver the digest\nReplace the Slack webhook URL in **Set watch settings** and the Google Sheet ID on **Append to Google Sheets**. Both destinations receive the same new movers; disable either node if you only need one."
+      }
+    }
+  ],
+  "connections": {
+    "Daily schedule": {
+      "main": [
+        [
+          {
+            "node": "Set watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set watch settings": {
+      "main": [
+        [
+          {
+            "node": "Run DefiLlama Protocols Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run DefiLlama Protocols Scraper": {
+      "main": [
+        [
+          {
+            "node": "Keep movers and build digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep movers and build digest": {
+      "main": [
+        [
+          {
+            "node": "Send Slack digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split protocol rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split protocol rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "defillama-protocols-tvl-watch-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

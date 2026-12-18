@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+*.log
+defillama-tvl-movers.json
+defillama-tvl-movers.csv
+defillama-tvl-seen.json
+node_modules/

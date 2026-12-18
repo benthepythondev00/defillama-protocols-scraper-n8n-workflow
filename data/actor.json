@@ -1,0 +1,37 @@
+{
+  "actor": "benthepythondev/defillama-protocols-scraper",
+  "actor_id": "HzwWgPli9W6nCmGLo",
+  "name": "defillama-protocols-scraper",
+  "title": "DefiLlama Protocols Scraper - DeFi TVL and Chains",
+  "description": "Search DeFi protocols and export TVL, chains, category, market cap, daily changes and project links.",
+  "categories": [
+    "BUSINESS",
+    "AUTOMATION",
+    "OTHER"
+  ],
+  "store_url": "https://apify.com/benthepythondev/defillama-protocols-scraper",
+  "markdown_url": "https://apify.com/benthepythondev/defillama-protocols-scraper.md",
+  "mcp_url": "https://mcp.apify.com/?tools=benthepythondev/defillama-protocols-scraper",
+  "pricing_model": "PAY_PER_EVENT",
+  "pricing_events": [
+    {
+      "event": "apify-actor-start",
+      "price_usd": 5e-05,
+      "title": "Actor Start",
+      "is_one_time": true
+    },
+    {
+      "event": "apify-default-dataset-item",
+      "price_usd": 0.002,
+      "title": "result",
+      "is_one_time": false
+    }
+  ],
+  "upcoming_pricing": null,
+  "stats": {
+    "total_runs": 136,
+    "total_users": 2,
+    "monthly_users": 1
+  },
+  "generated_from": "https://api.apify.com/v2/acts/benthepythondev~defillama-protocols-scraper"
+}

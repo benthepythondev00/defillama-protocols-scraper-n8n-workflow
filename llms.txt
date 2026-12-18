@@ -1,0 +1,32 @@
+# DefiLlama Protocol TVL Mover Alerts with n8n
+
+> Importable n8n workflow and GitHub Action that run the DefiLlama Protocols Scraper Apify Actor, keep DeFi protocols whose 1-day or 7-day TVL change crosses your threshold, dedupe each protocol and direction for 30 days, and send a ranked digest to Slack with optional Google Sheets rows.
+
+## Key facts
+
+- Workflow file: `workflows/defillama-protocol-tvl-watch.json`
+- Actor: https://apify.com/benthepythondev/defillama-protocols-scraper
+- Business: apify, publisher benthepythondev
+- Purpose: monitor DeFi protocol TVL and daily or weekly TVL changes from DefiLlama with a protocol filter, TVL floor and change threshold
+- Inputs: `query`, `maxResults` to the Actor; `minTvl`, `changeThreshold`, `dedupeDays` in the workflow or runner
+- Outputs: alert_key, protocol_id, name, symbol, url, category, primary_chain, chains, tvl, change_1d, change_7d, max_move_pct, direction, market_cap, description, source, scraped_at
+- Deduplication: seen `<protocol_id>:<direction>` keys kept in n8n workflow static data or the CLI state file for 30 days
+- Deliveries: Slack incoming webhook, Google Sheets append, or JSON and CSV files from the GitHub Action
+- Credentials: one Apify API token in a Header Auth credential. No DefiLlama API key, login, proxy, database or LLM key.
+- Price: Apify pay-per-event billing on the Actor page. On 18 December 2026 the event prices were $0.00005 per run start and $0.002 per saved protocol row, and the Store page listed the Actor from $1.60 per 1,000 results.
+
+## Files
+
+- [README.md](https://github.com/benthepythondev00/defillama-protocols-scraper-n8n-workflow/blob/main/README.md): setup, settings, output fields, cost and FAQ
+- [defillama-protocol-tvl-watch.json](https://github.com/benthepythondev00/defillama-protocols-scraper-n8n-workflow/blob/main/workflows/defillama-protocol-tvl-watch.json): importable n8n workflow
+- [action.yml](https://github.com/benthepythondev00/defillama-protocols-scraper-n8n-workflow/blob/main/action.yml): composite GitHub Action
+- [run_defillama_protocols.py](https://github.com/benthepythondev00/defillama-protocols-scraper-n8n-workflow/blob/main/scripts/run_defillama_protocols.py): standard-library Python runner
+- [real-run.json](https://github.com/benthepythondev00/defillama-protocols-scraper-n8n-workflow/blob/main/examples/real-run.json): five real protocol rows from the live Actor run on 18 December 2026
+
+## Links
+
+- DefiLlama Protocols Scraper Actor: https://apify.com/benthepythondev/defillama-protocols-scraper
+- Apify Actor runs API: https://docs.apify.com/api/v2/act-runs-post
+- n8n HTTP Request node: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/
+- GitHub Action metadata syntax: https://docs.github.com/en/actions/sharing-automations/creating-actions/metadata-syntax-for-github-actions
+- DefiLlama documentation: https://docs.llama.fi/
